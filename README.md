@@ -7,9 +7,12 @@
 An original golden-hour flight game. You are the courier pilot for a chain of
 island clinics: the medicine is in the red-cross pod on your flank, the sun is
 going down, and the route home threads twelve gold navigation rings over a
-tropical archipelago — island hops, a strata-walled canyon slalom, a
-lighthouse leg in a crosswind, and a final landing on the lit runway before
-dark.
+tropical archipelago — island hops, a strata-walled canyon slalom between
+rock spires, a lighthouse leg in a crosswind beside a lightning storm cell,
+and a final landing down the sequenced approach lights before dark. A coral
+rival courier races the same rings beside you, and three flare crates ride
+along: drop one on the clinic green for bonus points without leaving the
+route.
 
 ## Fly it
 
@@ -22,6 +25,10 @@ node serve.ts        # then open http://localhost:8080
 
 - **Mouse** is the stick (bank, climb, dive); arrow keys / A,D also fly.
 - **W / S** work the throttle, **Shift** boosts, **Space** is the air brake.
+- **F** drops a parachute flare crate — land it on the clinic green (+750).
+- The coral rival flies the route offset east; beat her home for +600. The
+  HUD tracks the race, wind, vertical speed and crates remaining.
+- Skirt the storm cell east of the lighthouse or ride its turbulence.
 - Take off past 52 kt; below 42 kt the wing stalls. Overspeed shakes the hull.
 - Ring centres pay accuracy points; four missed rings lose the route.
 - Canyon walls, terrain and the sea all bite: watch the hull gauge.
@@ -32,8 +39,9 @@ node serve.ts        # then open http://localhost:8080
 ## Layout
 
 - `game/` — the playable game (`index.html` + ES modules in `game/src/`:
-  `world.js` the archipelago and ring route, `flight.js` the flight model and
-  mission rules, `render.js` the chase-view projector and terrain painter,
+  `world.js` the archipelago, storm cell and ring route, `flight.js` the flight
+  model, rival race, crate drops and mission rules, `render.js` the chase-view
+  projector and terrain painter,
   `plane.js` the aircraft, `hud.js` tapes/compass/instruments/screens,
   `input.js`, `audio.js`, `shots.js`, `main.js` the loop)
 - `main.ts` — hands `game/` and `screenshots/` to `/output` with the dossier
