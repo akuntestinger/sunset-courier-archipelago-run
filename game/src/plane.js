@@ -11,6 +11,28 @@ export function drawPlane(ctx, w, h, f, t) {
   ctx.rotate(f.roll * 0.82);
   ctx.scale(s, s);
   const propSpin = t * (6 + f.throttle * 46);
+  // Wingtip vortices curling back when the wing is working hard, plus a
+  // landing-light beam thrown ahead when the gear is down.
+  if (f.speed > 58) {
+    ctx.strokeStyle = `rgba(255,250,240,${clamp((f.speed - 58) / 130, 0.12, 0.42)})`;
+    ctx.lineWidth = 5; ctx.lineCap = 'round';
+    for (const sx of [-1, 1]) {
+      ctx.beginPath(); ctx.moveTo(sx * 246, -36);
+      ctx.bezierCurveTo(sx * 262, 26, sx * 232, 84, sx * 252, 152 + Math.sin(t * 6 + sx) * 9);
+      ctx.stroke();
+      ctx.lineWidth = 2.6;
+      ctx.beginPath(); ctx.moveTo(sx * 238, -30);
+      ctx.bezierCurveTo(sx * 246, 34, sx * 222, 92, sx * 238, 146);
+      ctx.stroke(); ctx.lineWidth = 5;
+    }
+  }
+  if (f.gearDown) {
+    const beam = ctx.createLinearGradient(0, -120, 0, -330);
+    beam.addColorStop(0, 'rgba(255,240,190,0.18)'); beam.addColorStop(1, 'rgba(255,240,190,0)');
+    ctx.fillStyle = beam;
+    ctx.beginPath(); ctx.moveTo(-16, -122); ctx.lineTo(16, -122); ctx.lineTo(88, -336); ctx.lineTo(-88, -336);
+    ctx.closePath(); ctx.fill();
+  }
   // Propeller blur disc at the nose, far end of the fuselage.
   ctx.save(); ctx.translate(0, -128);
   ctx.fillStyle = 'rgba(230,240,255,0.16)';

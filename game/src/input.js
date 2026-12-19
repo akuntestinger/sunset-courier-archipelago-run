@@ -28,6 +28,7 @@ export function makeInput(canvas, hooks) {
         throttleUp: keys.has('KeyW'),
         throttleDown: keys.has('KeyS') || keys.has('Space'),
         boost: keys.has('ShiftLeft') || keys.has('ShiftRight'),
+        drop: keys.has('KeyF'),
       };
     },
   };

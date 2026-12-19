@@ -55,6 +55,20 @@ for (let i = 0; i < 9; i++) {
   cliffs.push({ x: 460 + rand() * 90, z: z + 70, w: 240, h: 120 + rand() * 56, d: 170 });
 }
 export const lighthouse = { x: -265, z: 4080, h: 118 };
+// A storm cell parked east of the lighthouse leg: dark tower, rain shaft and
+// turbulence the pilot must skirt while the crosswind gusts shove the plane.
+export const storm = { x: 248, z: 4080, r: 315, h: 340 };
+// The clinic village on the west island: drop a flare crate into this ring
+// (F key) for bonus points without leaving the ring route.
+export const clinic = { x: -330, z: 3950, r: 135 };
+// Inner canyon spires between the outer walls, so the slalom leg threads
+// rock on both sides instead of crossing open water.
+export const spires = [];
+for (let i = 0; i < 8; i++) {
+  const z = 2020 + i * 155;
+  spires.push({ x: -292 - (i % 3) * 26, z, w: 118, h: 104 + (i % 4) * 17, d: 126 });
+  spires.push({ x: 298 + ((i + 1) % 3) * 24, z: z + 78, w: 122, h: 98 + ((i + 2) % 4) * 18, d: 126 });
+}
 export const boats = Array.from({ length: 7 }, (_, i) => ({
   x: (rand() - 0.5) * 1400, z: 300 + i * 780 + rand() * 300, s: 0.8 + rand() * 0.9,
 }));
@@ -70,6 +84,9 @@ export function terrainHeight(x, z) {
     if (d < isl.r) h = Math.max(h, isl.h * Math.cos((d / isl.r) * Math.PI * 0.5) ** 1.4);
   }
   for (const c of cliffs) {
+    if (Math.abs(x - c.x) < c.w / 2 && Math.abs(z - c.z) < c.d / 2) h = Math.max(h, c.h);
+  }
+  for (const c of spires) {
     if (Math.abs(x - c.x) < c.w / 2 && Math.abs(z - c.z) < c.d / 2) h = Math.max(h, c.h);
   }
   const s = COURSE.startRunway, e = COURSE.endRunway;

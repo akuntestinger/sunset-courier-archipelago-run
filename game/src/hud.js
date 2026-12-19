@@ -15,7 +15,7 @@ export function drawHud(ctx, w, h, f, cam, t) {
   tape(ctx, W - 118, H * 0.30, 'ALTITUDE', 'ft', f.y * 9, 200, 0);
   objectiveBanner(ctx, W, f);
   instrumentCluster(ctx, 26, H - 158, f, t);
-  statusPanel(ctx, W - 252, H - 158, f);
+  statusPanel(ctx, W - 252, H - 208, f);
   if (f.warningT > 0 && f.warning) banner(ctx, W / 2, 142, f.warning, '#ff6b5e');
   else if (f.messageT > 0 && f.message) banner(ctx, W / 2, 142, f.message, P.gold);
   ctx.restore();
@@ -39,8 +39,9 @@ function compassRibbon(ctx, W, f) {
   }
   ctx.fillStyle = P.coral;
   ctx.beginPath(); ctx.moveTo(cx - 9, y + 2); ctx.lineTo(cx + 9, y + 2); ctx.lineTo(cx, y + 15); ctx.fill();
+  panel(ctx, cx - 42, y + 46, 84, 27, 0.72); // heading pill stays readable over cloud
   ctx.font = '800 21px system-ui, sans-serif'; ctx.fillStyle = P.gold;
-  ctx.fillText(`${String(Math.round(deg)).padStart(3, '0')}°`, cx, y + 64);
+  ctx.fillText(`${String(Math.round(deg)).padStart(3, '0')}°`, cx, y + 67);
 }
 function tape(ctx, x, y, label, unit, value, step, dangerBelow) {
   const w = 84, h = 252;
@@ -130,17 +131,33 @@ function instrumentCluster(ctx, x, y, f, t) {
   dial(ctx, x + 268, cy, 46, 'ALTIMETER ft', (f.y * 9 % 1000) / 1000, String(Math.round(f.y * 9)), P.gold);
 }
 function statusPanel(ctx, x, y, f) {
-  panel(ctx, x, y, 226, 132, 0.78);
+  panel(ctx, x, y, 226, 182, 0.78);
   ctx.textAlign = 'left'; ctx.font = '700 14px system-ui, sans-serif';
   const mins = Math.max(0, Math.floor(f.timeLeft / 60)), secs = Math.max(0, Math.floor(f.timeLeft % 60));
   ctx.fillStyle = P.cream;
-  ctx.fillText(`SUNSET IN  ${mins}:${String(secs).padStart(2, '0')}`, x + 16, y + 28);
-  ctx.fillText(`SCORE  ${f.ringScore}`, x + 16, y + 96);
-  bar(ctx, x + 16, y + 40, 194, 'THROTTLE', f.throttle, P.amber);
-  bar(ctx, x + 16, y + 68, 194, 'HULL', f.hull / 100, f.hull > 45 ? '#57b96e' : '#ff6b5e');
+  ctx.fillText(`SUNSET IN  ${mins}:${String(secs).padStart(2, '0')}`, x + 16, y + 26);
+  bar(ctx, x + 16, y + 42, 194, 'THROTTLE', f.throttle, P.amber);
+  bar(ctx, x + 16, y + 66, 194, 'HULL', f.hull / 100, f.hull > 45 ? '#57b96e' : '#ff6b5e');
+  // Rival race: her ring against yours, who is ahead, in plain words.
+  const rivalRing = f.rival ? Math.min(12, f.rival.ring + 1) : 1;
+  const gap = f.cleared - (f.rival ? f.rival.ring : 0);
+  ctx.fillStyle = '#ffb347'; ctx.font = '800 13px system-ui, sans-serif';
+  ctx.fillText(`RIVAL RING ${rivalRing}/12`, x + 16, y + 94);
+  ctx.fillStyle = gap > 0 ? '#3dff7a' : gap < 0 ? '#ff8a7a' : P.cream;
+  ctx.fillText(gap > 0 ? `YOU +${gap}` : gap < 0 ? `RIVAL +${-gap}` : 'NECK & NECK', x + 138, y + 94);
+  bar(ctx, x + 16, y + 108, 194, 'RACE', clamp((f.rival ? f.rival.ring : 0) / 12, 0, 1), '#ff8a5c');
+  ctx.fillStyle = '#ffffff'; // white tick = your ring progress on the same bar
+  ctx.fillRect(x + 90 + clamp(f.cleared / 12, 0, 1) * 118, y + 99, 3, 15);
+  ctx.fillStyle = P.cream; ctx.font = '700 13px system-ui, sans-serif';
+  const wind = Math.round(Math.abs(f.wind || 0));
+  ctx.fillText(`WIND ${wind} kt ${f.wind > 1 ? '→' : f.wind < -1 ? '←' : '·'}`, x + 16, y + 132);
+  ctx.fillText(`VS ${f.vs >= 0 ? '+' : ''}${Math.round((f.vs || 0) / 10) * 10}`, x + 118, y + 132);
+  ctx.fillText(`SCORE  ${f.ringScore}`, x + 16, y + 154);
   ctx.fillStyle = f.gearDown ? '#3dff7a' : 'rgba(255,243,214,0.4)';
-  ctx.font = '800 14px system-ui, sans-serif';
-  ctx.fillText(f.gearDown ? '● GEAR DOWN' : '○ GEAR UP', x + 16, y + 120);
+  ctx.font = '800 13px system-ui, sans-serif';
+  ctx.fillText(f.gearDown ? '● GEAR' : '○ GEAR', x + 118, y + 154);
+  ctx.fillStyle = P.gold;
+  ctx.fillText(`FLARE CRATES ${'●'.repeat(f.cratesLeft ?? 3)}${'○'.repeat(3 - (f.cratesLeft ?? 3))}  [F] DROP`, x + 16, y + 174);
 }
 function bar(ctx, x, y, w, label, frac, color) {
   ctx.fillStyle = P.cream; ctx.font = '700 12px system-ui, sans-serif'; ctx.textAlign = 'left';
@@ -164,8 +181,8 @@ export function drawScreen(ctx, w, h, f, t) {
     ctx.fillText('— ARCHIPELAGO RUN —', W / 2, 212);
     panel(ctx, W / 2 - 390, 240, 780, 118, 0.72);
     ctx.fillStyle = P.cream; ctx.font = '600 21px system-ui, sans-serif';
-    ctx.fillText('The clinic island needs its medicine before dark. Take off, thread', W / 2, 278);
-    ctx.fillText('12 gold rings over the archipelago, ride out the lighthouse crosswind,', W / 2, 308);
+    ctx.fillText('Race the rival courier home: thread 12 gold rings over the archipelago,', W / 2, 278);
+    ctx.fillText('skirt the storm cell, drop flare crates on the clinic green,', W / 2, 308);
     ctx.fillText('and land on the lit runway before the sun sets.', W / 2, 338);
     const pulse = 1 + Math.sin(t * 3.4) * 0.03;
     ctx.save(); ctx.translate(W / 2, 428); ctx.scale(pulse, pulse);
@@ -173,22 +190,24 @@ export function drawScreen(ctx, w, h, f, t) {
     ctx.fillStyle = '#fff'; ctx.font = '900 30px system-ui, sans-serif';
     ctx.fillText('▶  START ENGINE', 0, 11); ctx.restore();
     ctx.fillStyle = 'rgba(255,243,214,0.92)'; ctx.font = '600 19px system-ui, sans-serif';
-    ctx.fillText('Mouse steers · W/S throttle · Shift boost · Arrows also fly · P pause · H help · M sound', W / 2, 500);
+    ctx.fillText('Mouse steers · W/S throttle · Shift boost · F drops a flare crate · P pause · H help · M sound', W / 2, 500);
   } else if (f.mode === 'help' || f.mode === 'paused') {
-    panel(ctx, W / 2 - 380, 130, 760, 430, 0.9);
+    panel(ctx, W / 2 - 380, 105, 760, 475, 0.9);
     ctx.textAlign = 'center'; ctx.fillStyle = P.gold; ctx.font = '900 44px system-ui, sans-serif';
-    ctx.fillText(f.mode === 'help' ? 'HOW TO FLY' : 'PAUSED', W / 2, 196);
+    ctx.fillText(f.mode === 'help' ? 'HOW TO FLY' : 'PAUSED', W / 2, 172);
     ctx.fillStyle = P.cream; ctx.font = '600 21px system-ui, sans-serif'; ctx.textAlign = 'left';
     const lines = [
       'Mouse — steer: move to bank and climb/dive (or arrow keys / A,D)',
       'W / S — throttle up and down.  Shift — boost.  Space — air brake',
       'Take off past 52 kt with a gentle climb. Below 42 kt you stall.',
       'Fly through the centre of each gold ring for accuracy points.',
-      'Mind the canyon walls and the lighthouse crosswind gusts.',
+      'The coral rival races the same rings — beat her home for +600.',
+      'F drops a flare crate: land it on the clinic green for +750.',
+      'Mind the canyon spires, lighthouse gusts and the storm cell.',
       'After ring 12, slow below 74 kt, line up, and touch down gently.',
       'Hull and sunset timer are bottom-right. P resumes, R restarts.',
     ];
-    lines.forEach((line, i) => ctx.fillText(line, W / 2 - 340, 252 + i * 40));
+    lines.forEach((line, i) => ctx.fillText(line, W / 2 - 340, 228 + i * 38));
   } else { // won / lost
     ctx.fillStyle = 'rgba(16,8,38,0.42)'; ctx.fillRect(0, 0, W, 720);
     panel(ctx, W / 2 - 360, 150, 720, 400, 0.9);
@@ -198,7 +217,7 @@ export function drawScreen(ctx, w, h, f, t) {
     ctx.fillStyle = P.cream; ctx.font = '600 22px system-ui, sans-serif';
     wrap(ctx, f.mode === 'won' ? `The medicine is on the clinic island. ${f.landingGrade}.` : f.endReason, W / 2, 282, 620);
     ctx.font = '700 24px system-ui, sans-serif';
-    ctx.fillText(`Rings ${f.cleared}/${rings.length}   ·   Hull ${Math.max(0, Math.round(f.hull))}%   ·   Time ${Math.round(f.elapsed)}s`, W / 2, 372);
+    ctx.fillText(`Rings ${f.cleared}/${rings.length}   ·   Crates ${f.cratesHit || 0}   ·   Hull ${Math.max(0, Math.round(f.hull))}%   ·   ${f.beatRival ? 'Beat the rival!' : 'Rival got home first'}`, W / 2, 372);
     ctx.fillStyle = P.gold; ctx.font = '900 46px system-ui, sans-serif';
     ctx.fillText(`SCORE ${f.score}`, W / 2, 438);
     ctx.fillStyle = P.cream; ctx.font = '700 22px system-ui, sans-serif';

@@ -1,7 +1,29 @@
 // Flight model and mission rules: throttle discipline, stall, crosswind gusts,
-// hull damage, ring scoring and the graded final landing.
-import { COURSE, clamp } from './config.js';
-import { rings, terrainHeight, onRunway } from './world.js';
+// storm-cell turbulence, a rival courier racing the same rings, flare-crate
+// drops to the clinic village, hull damage and the graded final landing.
+import { COURSE, clamp, lerp } from './config.js';
+import { rings, terrainHeight, onRunway, storm, clinic } from './world.js';
+
+// The rival flies the ring route offset east, one ring every ~5.2 s (home in
+// about 62 s), so a clean run beats her and a sloppy one watches her pull away.
+const RIVAL_WAYPOINTS = [
+  { x: 48, y: 38, z: 40 },
+  ...rings.map(r => ({ x: r.x + 62, y: r.y + 10, z: r.z })),
+  { x: 98, y: 28, z: 5580 },
+];
+export const RIVAL_RING_SECONDS = 5.2;
+export function rivalAt(elapsed) {
+  const t = clamp(elapsed / RIVAL_RING_SECONDS, 0, RIVAL_WAYPOINTS.length - 1.001);
+  const i = Math.floor(t), frac = t - i;
+  const a = RIVAL_WAYPOINTS[i], b = RIVAL_WAYPOINTS[i + 1];
+  const weave = Math.sin(elapsed * 0.8) * 14;
+  return {
+    x: lerp(a.x, b.x, frac) + weave, y: lerp(a.y, b.y, frac) + Math.sin(elapsed * 1.3) * 3,
+    z: lerp(a.z, b.z, frac), ring: Math.min(rings.length, i),
+    heading: Math.atan2(b.x - a.x, b.z - a.z), roll: clamp((b.x - a.x) / 220, -0.7, 0.7),
+    finished: elapsed >= RIVAL_RING_SECONDS * rings.length,
+  };
+}
 
 export function newFlight() {
   return {
@@ -12,6 +34,8 @@ export function newFlight() {
     hull: 100, timeLeft: COURSE.sunsetSeconds, elapsed: 0,
     warning: '', warningT: 0, gust: 0, shake: 0, score: 0,
     landingGrade: '', endReason: '', particles: [], message: '', messageT: 0,
+    rival: rivalAt(0), crates: [], cratesLeft: 3, cratesHit: 0,
+    wind: 0, vs: 0, dropCooldown: 0, beatRival: false,
   };
 }
 export function objective(f) {
@@ -44,15 +68,50 @@ export function stepFlight(f, input, dt) {
   f.roll += clamp(wantRoll - f.roll, -dt * 2.6, dt * 2.6);
   const authority = clamp(f.speed / 70, 0.25, 1.15);
   f.heading += Math.sin(f.roll) * 0.88 * authority * dt;
-  // Crosswind leg: gusts shove the plane sideways near the lighthouse.
+  // Crosswind leg: gusts shove the plane sideways near the lighthouse, and
+  // the storm cell east of it adds hard turbulence if you stray into it.
   f.gust = (f.z > 3450 && f.z < 4450) ? Math.sin(f.elapsed * 0.9) * 13 : 0;
-  if (Math.abs(f.gust) > 9 && f.warningT <= 0) { f.warning = 'CROSSWIND GUST'; f.warningT = 1.4; }
+  const stormDist = Math.hypot(f.x - storm.x, f.z - storm.z);
+  const inStorm = stormDist < storm.r;
+  if (inStorm) {
+    f.gust += Math.sin(f.elapsed * 2.7) * 17;
+    f.shake = Math.max(f.shake, 0.45);
+    if (f.warningT <= 0) { f.warning = 'STORM CELL — TURBULENCE, SKIRT WEST'; f.warningT = 1.2; }
+  } else if (Math.abs(f.gust) > 9 && f.warningT <= 0) { f.warning = 'CROSSWIND GUST'; f.warningT = 1.4; }
+  f.wind = f.gust;
+  f.rival = rivalAt(f.elapsed);
+  f.dropCooldown = Math.max(0, f.dropCooldown - dt);
+  if (input.drop && f.airborne && f.cratesLeft > 0 && f.dropCooldown <= 0) {
+    f.cratesLeft--; f.dropCooldown = 1.4;
+    f.crates.push({
+      x: f.x, y: f.y - 7, z: f.z, age: 0, landed: false, hit: false, flareT: 0,
+      vx: Math.sin(f.heading) * f.speed * 0.5, vy: -5, vz: Math.cos(f.heading) * f.speed * 0.5,
+    });
+    say(f, `FLARE CRATE AWAY — ${f.cratesLeft} LEFT`);
+  }
+  for (const c of f.crates) {
+    c.age += dt;
+    if (!c.landed) {
+      c.vy = Math.max(c.vy - dt * 26, c.age > 0.7 ? -21 : -60); // parachute opens
+      c.vx += (f.gust * 0.7 - c.vx) * dt * 0.9; c.vz *= 1 - dt * 1.05; // parachute kills the carry
+      c.x += c.vx * dt * 1.4; c.y += c.vy * dt; c.z += c.vz * dt * 1.4;
+      const ground = Math.max(terrainHeight(c.x, c.z), 0);
+      if (c.y <= ground + 2) {
+        c.y = ground + 2; c.landed = true; c.flareT = 7;
+        c.hit = Math.hypot(c.x - clinic.x, c.z - clinic.z) < clinic.r;
+        if (c.hit) { f.cratesHit++; f.ringScore += 750; say(f, 'CRATE ON THE CLINIC GREEN — +750'); }
+        else say(f, 'CRATE DOWN — OFF THE CLINIC GREEN');
+      }
+    } else c.flareT -= dt;
+  }
+  f.crates = f.crates.filter(c => !c.landed || c.flareT > 0);
   const vx = Math.sin(f.heading) * Math.cos(f.pitch) * f.speed + f.gust;
   const vz = Math.cos(f.heading) * Math.cos(f.pitch) * f.speed;
   let vy = Math.sin(f.pitch) * f.speed * 0.82;
   const stalled = f.airborne && f.speed < COURSE.stallSpeed;
   if (stalled) { vy -= (COURSE.stallSpeed - f.speed) * 0.9; f.warning = 'STALL — NOSE DOWN, THROTTLE UP'; f.warningT = 0.4; }
   if (f.speed > 104) { f.warning = 'OVERSPEED — EASE THE THROTTLE'; f.warningT = 0.4; }
+  f.vs = vy * 54; // feet per minute on the HUD, roughly
   f.x += vx * dt * 1.55; f.z += vz * dt * 1.55; f.y += vy * dt * 1.35;
   f.y = Math.min(f.y, COURSE.ceiling);
   f.gearDown = f.y < 90 || f.ring >= rings.length;
@@ -108,7 +167,9 @@ function win(f) {
   f.mode = 'won';
   const gentle = clamp(1 - Math.abs(f.speed - 58) / 40, 0, 1);
   f.landingGrade = gentle > 0.8 ? 'GREASED LANDING' : gentle > 0.5 ? 'FIRM BUT SAFE' : 'YOU ARE DOWN — THAT COUNTS';
-  f.score = f.ringScore + Math.round(f.timeLeft) * 12 + Math.round(f.hull) * 8 + Math.round(gentle * 900);
+  f.beatRival = f.elapsed < RIVAL_RING_SECONDS * rings.length;
+  f.score = f.ringScore + Math.round(f.timeLeft) * 12 + Math.round(f.hull) * 8
+    + Math.round(gentle * 900) + (f.beatRival ? 600 : 0);
 }
 function lose(f, reason) { f.mode = 'lost'; f.endReason = reason; f.score = f.ringScore; }
 export const headingDeg = f => ((f.heading * 180 / Math.PI) % 360 + 360) % 360;
